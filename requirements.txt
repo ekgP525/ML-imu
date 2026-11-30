@@ -8,3 +8,4 @@ seaborn
 tqdm
 requests
 jupyter
+openpyxl

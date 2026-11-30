@@ -198,22 +198,35 @@ def open_set_predict(proto, z, tau, unknown=-1):
 
 # ---------------------------------------------------------------- 실험 루프
 def run_fold(z, y, rec, split, logits=None, knn_k=10, scorers=None, tau_methods=("proto",), vib=None):
-    """한 fold에서 모든 방법의 AUROC·FPR@95와 tau_methods의 τ 판정 결과를 계산한다.
+    """Tampere 재질 하나 빼기 split 한 개: 녹화 번호로 구간을 나눠 run_masks를 부른다.
 
+    τ용 검증 녹화는 splits.inner_val_recordings로 학습 녹화 안에서 고른다.
+    """
+    val_recs = inner_val_recordings(split["train"], y, rec)
+    train = np.isin(rec, split["train"])
+    return run_masks(z, y, train=train, fit=train & ~np.isin(rec, val_recs), val=np.isin(rec, val_recs),
+                     known=np.isin(rec, split["test_known"]), unknown=np.isin(rec, split["unknown"]),
+                     logits=logits, knn_k=knn_k, scorers=scorers, tau_methods=tau_methods, vib=vib)
+
+
+def run_masks(z, y, train, fit, val, known, unknown, logits=None, knn_k=10, scorers=None,
+              tau_methods=("proto",), vib=None):
+    """구간 마스크로 모든 방법의 AUROC·FPR@95와 tau_methods의 τ 판정 결과를 계산한다.
+
+    train: AUROC용 점수 함수를 맞출 구간 / fit·val: τ용 (fit으로 맞추고 val 점수의 95% 지점)
+    known: 알려진 재질 테스트 구간 / unknown: 미등록 테스트 구간
     vib(구간별 진동 세기)를 주면 테스트 구간에서 점수와 진동의 Spearman 상관(rho_vib)도 계산한다.
     """
     from scipy.stats import spearmanr
     scorers = EMBEDDING_SCORERS if scorers is None else scorers
-    train = np.isin(rec, split["train"])
-    known = np.isin(rec, split["test_known"])
-    unknown = np.isin(rec, split["unknown"])
     test = known | unknown
     y_ood = unknown[test].astype(int)
 
-    scores = {}
-    for name, cls in scorers.items():
-        make = (lambda: cls(k=knn_k)) if name == "knn" else cls
-        scores[name] = make().fit(z[train], y[train]).score(z[test])
+    def make(name):
+        cls = scorers[name]
+        return cls(k=knn_k) if name == "knn" else cls()
+
+    scores = {name: make(name).fit(z[train], y[train]).score(z[test]) for name in scorers}
     if logits is not None:
         for name, fn in LOGIT_SCORERS.items():
             scores[name] = fn(logits[test])
@@ -227,9 +240,9 @@ def run_fold(z, y, rec, split, logits=None, knn_k=10, scorers=None, tau_methods=
         for r in rows:
             r["rho_vib"] = float(spearmanr(scores[r["method"]], vib[test])[0])
 
-    # τ는 학습 녹화 안의 검증 녹화로만 정한다
+    # τ는 학습 구간 안의 검증 구간으로만 정한다
     for name in tau_methods:
-        tau = fit_tau(val_scores(scorers[name], z, y, rec, split["train"]))
+        tau = fit_tau(make(name).fit(z[fit], y[fit]).score(z[val]))
         s = scores[name]
         next(r for r in rows if r["method"] == name).update({
             "tau": tau,
