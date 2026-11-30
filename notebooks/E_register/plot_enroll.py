@@ -7,6 +7,7 @@
   enroll_k_curve.png      k별 새 재질 인식률(new_acc) + 등록 성공률(gate)
   enroll_old_f1.png       기존 재질 macro-F1: 등록 전 / 등록 후(k=20) / 전체 재학습
   enroll_tables.md        k별 요약표, 등록 전·후·재학습 비교표, 모드 승계 표
+  wbv_enroll.png, wbv_tables.md   wbv_enroll.py 결과 (스마트폰 실험 대체)
 """
 import argparse
 from pathlib import Path
@@ -106,6 +107,54 @@ def tables(res, models, k=20):
     (FIGS / "enroll_tables.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+WBV_COLORS = {"feat": "#1baf7a", "mlp": "#2a78d6"}
+SURF = {"tiled_floor": "#eda100", "carpet": "#e87ba4"}
+
+
+def plot_wbv():
+    """wbv_enroll.py 결과: k별 새 표면 인식률(표면별) + 아는 표면 F1 등록 전/후/재학습."""
+    fk, fb = OUT / "wbv_enroll_by_k.csv", OUT / "wbv_base.csv"
+    if not (fk.exists() and fb.exists()):
+        return
+    k_df, base = pd.read_csv(fk), pd.read_csv(fb).drop(columns="test_user").groupby("model").mean()
+    plain = k_df[~k_df.gate]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), gridspec_kw={"width_ratios": [1.3, 1]})
+    ax = axes[0]
+    for m, g in plain.groupby("model"):
+        ax.plot(g.k, g.new_acc, "-o", ms=7, lw=2, color=WBV_COLORS[m], label=f"{m} (두 표면 평균)")
+        ax.annotate(f"{g.new_acc.iloc[-1]:.2f}", (g.k.iloc[-1], g.new_acc.iloc[-1]), xytext=(6, 0),
+                    textcoords="offset points", va="center", fontsize=9, color=INK)
+    g = plain[plain.model == "mlp"]
+    for s, c in SURF.items():
+        ax.plot(g.k, g[f"new_acc_{s}"], ":", marker="^", ms=6, lw=1.5, color=c, label=f"mlp · {s}")
+    ax.set(title="WBV 새 표면 인식률 (다른 참가자로 등록)", xlabel="등록 구간 수 k", ylabel="new_acc", ylim=(0, 1))
+    ax.set_xticks([1, 5, 10, 20]); style(ax); ax.legend(frameon=False, fontsize=8, loc="upper left")
+
+    ax, w = axes[1], 0.26
+    for i, m in enumerate(["feat", "mlp"]):
+        vals = [base.loc[m, "known_f1"], plain[(plain.model == m) & (plain.k == 20)].known_f1_after.iat[0],
+                base.loc[m, "retrain_known_f1"]]
+        for j, (v, key, lab) in enumerate(zip(vals, ["before", "after", "retrain"],
+                                              ["등록 전", "등록 후 (k=20)", "5종 재학습"])):
+            x = i + (j - 1) * (w + 0.02)
+            ax.bar(x, v, w, color=BAR[key], label=lab if i == 0 else None)
+            ax.text(x, v + 0.01, f"{v:.2f}", ha="center", fontsize=9, color=INK)
+    ax.set_xticks([0, 1], ["feat", "mlp"])
+    ax.set(title="아는 표면 3종 macro-F1", ylim=(0, 1)); style(ax)
+    ax.legend(frameon=False, fontsize=8, loc="upper left", ncol=3)
+    fig.tight_layout(); fig.savefig(FIGS / "wbv_enroll.png", dpi=200); plt.close(fig)
+
+    cols = ["known_acc", "known_f1", "new_flag", "known_flag", "auroc", "retrain_known_f1", "retrain_new_acc"]
+    lines = ["# E. WBV(스마트폰 실험 대체) 결과", "",
+             "참가자 하나 빼기 4-fold. 아는 표면 = tarmac, tiled_concrete, pavement_bricks / "
+             "새 표면 = tiled_floor, carpet", "",
+             "## (a) 아는 표면 분류 · (b) 새 표면 판별(τ 95%) · 5종 재학습 상한", "",
+             base[cols].round(3).to_markdown(), "",
+             "## (c) k개 등록 (gate 지표는 등록 성공한 경우만 평균)", "",
+             k_df.set_index(["model", "gate", "k"]).round(3).to_markdown(), ""]
+    (FIGS / "wbv_tables.md").write_text("\n".join(lines), encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", default="mlp,fcn")
@@ -116,6 +165,7 @@ def main():
     plot_k_curve(res, models)
     plot_old_f1(res, models)
     tables(res, models)
+    plot_wbv()
     print("saved:", *sorted(p.name for p in FIGS.iterdir()))
 
 
