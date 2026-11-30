@@ -1,6 +1,6 @@
 """E. enroll.py 결과(out/enroll_by_held_*.csv)로 발표용 그림과 표를 만든다.
 
-  python notebooks/E_register/plot_enroll.py                  # mlp, fcn 중 결과가 있는 모델 전부
+  python notebooks/E_register/plot_enroll.py                  # mlp, fcn, fcn-center 중 결과가 있는 모델 전부
   python notebooks/E_register/plot_enroll.py --models mlp
 
 출력 (notebooks/E_register/figs/)
@@ -43,6 +43,7 @@ def style(ax):
 
 def plot_k_curve(res, models):
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    ends = []                                      # (y, 글자, 색) — 끝 라벨 겹침 방지용
     for m in models:
         for gate, ls, mk in [(False, "-", "o"), (True, "--", "s")]:
             df = res.get((m, gate))
@@ -51,10 +52,14 @@ def plot_k_curve(res, models):
             k = by_k(df)
             lab = f"{m}{' + gate' if gate else ''}"
             axes[0].plot(k.index, k.new_acc, ls, marker=mk, ms=7, lw=2, color=COLORS[m], label=lab)
-            axes[0].annotate(f"{k.new_acc.iloc[-1]:.2f}", (k.index[-1], k.new_acc.iloc[-1]),
-                             xytext=(6, 0), textcoords="offset points", va="center", color=INK, fontsize=9)
+            ends.append([k.new_acc.iloc[-1], f"{k.new_acc.iloc[-1]:.2f}"])
             if gate:
                 axes[1].plot(k.index, k.enroll_success, ls, marker=mk, ms=7, lw=2, color=COLORS[m], label=lab)
+    ends.sort()
+    for i in range(1, len(ends)):                  # 라벨 간격을 최소 0.035로 벌린다
+        ends[i][0] = max(ends[i][0], ends[i - 1][0] + 0.035)
+    for y, txt in ends:
+        axes[0].text(20.6, y, txt, va="center", color=INK, fontsize=9)
     axes[0].set(title="새 재질 인식률 (다른 녹화 구간)", xlabel="등록 구간 수 k", ylabel="new_acc")
     axes[1].set(title="gate 사용 시 등록 성공률", xlabel="등록 구간 수 k", ylabel="enroll_success")
     for ax in axes:
@@ -157,7 +162,7 @@ def plot_wbv():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", default="mlp,fcn")
+    ap.add_argument("--models", default="mlp,fcn,fcn-center")
     a = ap.parse_args()
     res = {(m, g): load(m, g) for m in a.models.split(",") for g in [False, True]}
     models = [m for m in a.models.split(",") if res[(m, False)] is not None]
