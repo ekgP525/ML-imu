@@ -16,8 +16,8 @@
 
 실행 (레포 루트에서)
   python notebooks/E_register/enroll.py --demo                        # 가짜 embedding으로 점검
-  python notebooks/E_register/enroll.py --emb_dir embeddings --model featmlp
-  python notebooks/E_register/enroll.py --emb_dir embeddings --model featmlp --gate --log
+  python notebooks/E_register/enroll.py --emb_dir embeddings --model mlp
+  python notebooks/E_register/enroll.py --emb_dir embeddings --model mlp --gate --log
 """
 import argparse
 import sys
@@ -223,7 +223,7 @@ def main():
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--data_dir", default=str(ROOT / "data"))
     ap.add_argument("--emb_dir", default=str(ROOT / "embeddings"))
-    ap.add_argument("--model", default="featmlp")
+    ap.add_argument("--model", default="mlp")
     ap.add_argument("--gate", action="store_true", help="τ로 미등록 판정된 구간만 등록에 사용")
     ap.add_argument("--repeats", type=int, default=10)
     ap.add_argument("--sampling", choices=["contiguous", "random"], default="contiguous")
