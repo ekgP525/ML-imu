@@ -12,7 +12,7 @@ IMU 진동 신호만으로 바닥 재질을 인식하고, 학습에 없던 바�
 | 파일 | 형태 | 내용 |
 |---|---|---|
 | `X_data.npy` | (7626, 128, 10) | 구간 × 시간 스텝 × 채널 |
-| `label.npy` | (7626,) | 재질 라벨 9종재질 라벨 9종 (숫자 0~8, 이름은 `details.csv`에서 가져옴) |
+| `label.npy` | (7626,) | 재질 라벨 9종 (숫자 0~8, 이름은 `details.csv`에서 가져옴) |
 | `groups.npy` | (7626,) | 그룹 번호 0~79 |
 | `details.csv` | 7626행 | id, 그룹, 재질 |
 
@@ -39,7 +39,12 @@ IMU 진동 신호만으로 바닥 재질을 인식하고, 학습에 없던 바�
 - "전부 딱딱한 바닥" 모드 기준선: 66.3%
 - wood는 진동 세기가 조용한 그룹(carpet·soft_pvc)과 비슷 → 모드 오류 별도 분석
 
-**직접 수집 데이터**: 스마트폰을 바퀴 달린 카트에 고정, 아는 바닥 3종 + 새 바닥 2종, 바닥당 장소를 달리해 녹화 3회(총 15회). 128스텝 구간으로 분할. 구글 드라이브 공유 폴더에 보관(레포에 올리지 않음).
+**WBV 공개 데이터 (스마트폰 직접 수집 대체)**: [Mohamed, Dib, Sirlantzis, 2024, Mendeley Data](https://data.mendeley.com/datasets/n7b9xxgw6v/2) (DOI 10.17632/n7b9xxgw6v.2, CC BY 4.0)
+
+- 서스펜션 없는 전동 휠체어의 좌석 IMU(MPU-9250), 6채널(각속도 3 + 가속도 3), 200Hz → 100Hz 128스텝 구간, 멈춘 구간 제거 → **구간 3,199개**
+- 표면 5종 × 참가자 4명: 아는 표면 tarmac·tiled_concrete·pavement_bricks(실외), 새 표면 tiled_floor·carpet(실내)
+- 분할: **참가자 하나 빼기 4-fold**. Tampere 모델과 섞지 않고 이 데이터 안에서만 학습·평가
+- 전처리: `python notebooks/D_ood/wbv_preprocess.py --src <Mendeley zip>` → `data/wbv/processed/`, 불러오기는 `wbv_preprocess.load_processed()`. 원본·전처리 파일은 드라이브에 보관(레포에 올리지 않음)
 
 ## 시작하기 (Colab)
 
@@ -105,10 +110,10 @@ ML-imu/
 | A. 데이터·평가 기반 | 박태연 | 녹화 복원, 8종 통합, 21-fold 분할, 전처리, 증강, 특성 A~C, 공통 평가 함수, 분할 방식 3단계 비교(무작위 → 80그룹 → 녹화, 방향 채널 포함 여부), 증강 범위·녹화 앞뒤 구간·구간 길이 ablation | `src/`, `splits/folds.json`, 분할별 성능 하락 표 |
 | B. 고전 모델 | 주민규 | 진동 크기 규칙 기준선, 로지스틱 회귀(L1·L2), KNN, 랜덤포레스트, 특성 MLP, 특성 ablation(A → A+B → A+B+C), 혼동행렬 오류 분석, wood 모드 오류 분석 | 모델별 성능 표, 혼동행렬, 오류 사례 그림 |
 | C. 시계열 딥러닝 | 진주영 | MiniRocket, 1D-CNN(FCN), LSTM, center loss(유무 비교), 임베딩 추출 | 모델별 성능 표, 임베딩 파일 |
-| D. 미등록 판별 | 이다혜 | 재질 하나 빼기 8회, τ 설정(검증 녹화 기준), OOD 4종 비교(softmax·Energy·Mahalanobis·KNN 거리), near/far 구분 보고, 확신하며 틀린 사례 검토 | AUROC·FPR@95%TPR 표 |
-| E. 신규 등록·모드·스마트폰 | 강섬희 | k개 등록(1·5·10·20), 다른 녹화로 인식률, 기존 재질 성능 유지(전체 재학습과 비교), 모드 승계 평가, 스마트폰 실험, t-SNE | k별 정확도 그래프, 폰 실험 결과, 임베딩 시각화 |
+| D. 미등록 판별 | 이다혜 | 재질 하나 빼기 147회 분할(빠진 재질 8종), τ 설정(검증 녹화 기준), 점수 9종(프로토타입 거리, softmax·Energy·Mahalanobis·KNN 거리, 진동 보정 점수 4종) × 임베딩 4종(특성 MLP·FCN·FCN+center·로지스틱) 비교, near/far 구분 보고, 확신하며 틀린 사례 검토, WBV 전처리·미등록 판별 | AUROC·FPR@95%TPR 표 |
+| E. 신규 등록·모드·WBV | 강섬희 | k개 등록(1·5·10·20), 다른 녹화로 인식률, 기존 재질 성능 유지(전체 재학습과 비교), 모드 승계 평가, WBV 실험, t-SNE | k별 정확도 그래프, WBV 실험 결과, 임베딩 시각화 |
 
-- 공동: 바닥 수집(11/27까지 녹화 15회), 발표 준비(각자 결과 슬라이드 1~2장, 12/5부터 리허설)
+- 공동: 발표 준비(각자 결과 슬라이드 1~2장, 12/5부터 리허설). 바닥 직접 수집(녹화 15회)은 WBV 공개 데이터로 대체
 - C의 임베딩이 나오기 전까지 D·E는 B의 특성 MLP 임베딩으로 파이프라인을 먼저 구성
 
 ## 공통 
@@ -132,12 +137,13 @@ date,owner,model,setting,fold,macro_f1,accuracy,mode_macro_f1,auroc,fpr95,note
 - `src/`, `splits/` 수정은 브랜치를 만들어 PR로 올리고 A가 확인 후 병합한다.
 - `notebooks/본인폴더/`는 main에 바로 push해도 된다. 다른 사람 폴더의 노트북은 수정하지 않는다.
 - 노트북에서 반복해서 쓰는 코드는 `src/`로 옮긴다.
-- 데이터(`*.npy`, 폰 녹화), 임베딩, 모델 가중치는 커밋하지 않는다.
+- 데이터(`*.npy`, WBV 원본 파일), 임베딩, 모델 가중치는 커밋하지 않는다.
 - 커밋 메시지 예: `[B] 랜덤포레스트 21-fold 결과 추가`
 
 ## 참고문헌
 
 - Lomio, F. et al. (2019). Surface Type Classification for Autonomous Robot Indoor Navigation. arXiv:1905.00252.
+- Mohamed, Dib, Sirlantzis (2024). Measuring Whole-Body Vibrations on Powered Wheelchair Users: Introducing a Novel Dataset. Mendeley Data, v2. DOI 10.17632/n7b9xxgw6v.2
 - Belyaev, A., & Kushnarev, O. (2025). Energy-Based Surface Classification for Mobile Robots in Known and Unexplored Terrains. *Robotics*, 14(9), 130.
 - Hendrycks, D., & Gimpel, K. (2017). A Baseline for Detecting Misclassified and Out-of-Distribution Examples. ICLR.
 - Lee, K. et al. (2018). A Simple Unified Framework for Detecting Out-of-Distribution Samples and Adversarial Attacks. NeurIPS.
